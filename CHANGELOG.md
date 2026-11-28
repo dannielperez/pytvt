@@ -17,6 +17,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   GUID and plain names pass through unchanged.
 
 ### Added
+- **Runtime plate-stream lifecycle (UNIT-validated against recorded pytvt-runtime wire).**
+  `RuntimePlateEventStream` now exposes `liveness` (`RuntimePlateLiveness`, `state` one of
+  `RuntimePlateStreamState`: fresh/active/quiet/suspect/recovering/degraded/unknown) parsed leniently
+  from start/poll/ack results; a runtime that omits it reports `unknown` and nothing raises. New
+  explicit `detach()` (local only; the subscription and its buffered/unacked events stay in the
+  runtime for the next owner) and `stop(timeout_ms=None)` (destroy). `close()` keeps its rule
+  (detach when an acked delivery is pending/uncertain, else stop) and gains `timeout_ms`, as does
+  `ack()`. `subscribe_plate_events(..., consumer_fencing=True)` adopts the runtime-minted
+  `consumer_generation` and sends `consumerGeneration` on poll/ack/stop; a superseded handle gets
+  `RuntimeStaleConsumerError` (`RuntimeErrorKind.STALE_CONSUMER`), is closed and never retried.
+  Default (unfenced, no timeouts) wire is unchanged. Contract: `docs/runtime_plate_stream_ownership.md`.
 - **IPC HTTP POST capability summary (DOC/UNIT-validated, not live-captured)** (`web_api/http_post.py`).
   `summarize_http_post_capability(config)` returns a frozen `HttpPostCapability` (schema v1/v2,
   `max_targets`, listed/enabled counts, `empty_slot_ids`, `unlisted_slots`, `free_slots`) derived

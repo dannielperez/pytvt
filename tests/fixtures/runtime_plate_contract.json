@@ -1,0 +1,509 @@
+{
+  "_generations": {
+    "new": 2,
+    "old": 1,
+    "sequence": 1
+  },
+  "ack": {
+    "id": "<request-id>",
+    "ok": true,
+    "protocol": 2,
+    "result": {
+      "acked_sequence": 1,
+      "liveness": {
+        "attached_age_ms": 56,
+        "consumer_generation": 2,
+        "evidence": null,
+        "inherited": true,
+        "last_callback_age_ms": 1,
+        "last_probe_ok_age_ms": null,
+        "session_probe": null,
+        "state": "active",
+        "subscription_age_ms": 57,
+        "subscription_generation": 1,
+        "tunnel_generation": null
+      },
+      "stats": {
+        "buffered_events": 0,
+        "buffered_image_bytes": 0,
+        "callbacks_received": 1,
+        "events_dropped": 0,
+        "events_parsed": 1,
+        "ignored_commands": 0,
+        "last_error": null,
+        "malformed_payloads": 0,
+        "rejected_callbacks": 0
+      }
+    }
+  },
+  "ack_off_mode": {
+    "id": "<request-id>",
+    "ok": true,
+    "protocol": 2,
+    "result": {
+      "acked_sequence": 1,
+      "stats": {
+        "buffered_events": 0,
+        "buffered_image_bytes": 0,
+        "callbacks_received": 1,
+        "events_dropped": 0,
+        "events_parsed": 1,
+        "ignored_commands": 0,
+        "last_error": null,
+        "malformed_payloads": 0,
+        "rejected_callbacks": 0
+      }
+    }
+  },
+  "ack_stale": {
+    "error": {
+      "kind": "stale_consumer",
+      "message": "plate stream belongs to a newer consumer"
+    },
+    "id": "<request-id>",
+    "ok": false,
+    "protocol": 2
+  },
+  "liveness_states": {
+    "degraded": {
+      "attached_age_ms": 0,
+      "consumer_generation": 2,
+      "deferred_reason": null,
+      "degraded_reason": "recovery_budget_exhausted:session_lost",
+      "evidence": "session_lost",
+      "inherited": false,
+      "last_callback_age_ms": null,
+      "last_probe_ok_age_ms": null,
+      "last_recovery_reason": "session_lost",
+      "next_recovery_in_ms": 900000,
+      "recoveries_last_hour": 1,
+      "recovery_budget_remaining": 0,
+      "recovery_deferred_since_ms": null,
+      "session_probe": "session_lost",
+      "state": "degraded",
+      "subscription_age_ms": 0,
+      "subscription_generation": 2,
+      "tunnel_generation": null
+    },
+    "recovering": {
+      "attached_age_ms": 0,
+      "consumer_generation": 1,
+      "deferred_reason": null,
+      "degraded_reason": "recovery_budget_exhausted:session_lost",
+      "evidence": null,
+      "inherited": false,
+      "last_callback_age_ms": null,
+      "last_probe_ok_age_ms": null,
+      "last_recovery_reason": "session_lost",
+      "next_recovery_in_ms": 900000,
+      "recoveries_last_hour": 1,
+      "recovery_budget_remaining": 0,
+      "recovery_deferred_since_ms": null,
+      "session_probe": "session_lost",
+      "state": "recovering",
+      "subscription_age_ms": 0,
+      "subscription_generation": 1,
+      "tunnel_generation": null
+    },
+    "suspect": {
+      "attached_age_ms": 0,
+      "consumer_generation": 1,
+      "deferred_reason": null,
+      "degraded_reason": null,
+      "evidence": "session_lost",
+      "inherited": false,
+      "last_callback_age_ms": null,
+      "last_probe_ok_age_ms": null,
+      "last_recovery_reason": null,
+      "next_recovery_in_ms": 0,
+      "recoveries_last_hour": 0,
+      "recovery_budget_remaining": 1,
+      "recovery_deferred_since_ms": null,
+      "session_probe": "session_lost",
+      "state": "suspect",
+      "subscription_age_ms": 0,
+      "subscription_generation": 1,
+      "tunnel_generation": null
+    },
+    "unknown": {
+      "state": "unknown"
+    }
+  },
+  "poll_after_stop": {
+    "error": {
+      "kind": "operation_error",
+      "message": "plate stream is not active"
+    },
+    "id": "<request-id>",
+    "ok": false,
+    "protocol": 2
+  },
+  "poll_event": {
+    "id": "<request-id>",
+    "ok": true,
+    "protocol": 2,
+    "result": {
+      "delivery_sequence": 1,
+      "events": [
+        {
+          "channel_guid": null,
+          "channel_id": 1,
+          "char_confidences": [],
+          "confidence": null,
+          "declared_plate_char_count": null,
+          "direction": "unknown",
+          "edge_match": "unknown",
+          "edge_match_code": null,
+          "full_image_base64": null,
+          "full_image_format": null,
+          "full_image_size": null,
+          "is_partial": false,
+          "occurred_at": "2026-11-28T16:38:05.702776+00:00",
+          "plate": "FIX00001",
+          "plate_brightness": null,
+          "plate_color": "unknown",
+          "plate_color_code": null,
+          "plate_color_confidence": null,
+          "plate_image_base64": null,
+          "plate_image_format": null,
+          "plate_rect": null,
+          "plate_size": null,
+          "received_at": "2026-11-28T16:38:05.702776+00:00",
+          "source": "nvr",
+          "source_encryption_version": null,
+          "source_end_at": null,
+          "source_event_id": "rec-1795883885702965000",
+          "user_id": 100,
+          "vehicle_brand_code": null,
+          "vehicle_color": "unknown",
+          "vehicle_color_code": null,
+          "vehicle_type": "unknown",
+          "vehicle_type_code": null,
+          "warnings": []
+        }
+      ],
+      "liveness": {
+        "attached_age_ms": 54,
+        "consumer_generation": 2,
+        "evidence": null,
+        "inherited": true,
+        "last_callback_age_ms": 0,
+        "last_probe_ok_age_ms": null,
+        "session_probe": null,
+        "state": "active",
+        "subscription_age_ms": 55,
+        "subscription_generation": 1,
+        "tunnel_generation": null
+      },
+      "stats": {
+        "buffered_events": 1,
+        "buffered_image_bytes": 0,
+        "callbacks_received": 1,
+        "events_dropped": 0,
+        "events_parsed": 1,
+        "ignored_commands": 0,
+        "last_error": null,
+        "malformed_payloads": 0,
+        "rejected_callbacks": 0
+      }
+    }
+  },
+  "poll_legacy_no_token": {
+    "id": "<request-id>",
+    "ok": true,
+    "protocol": 2,
+    "result": {
+      "delivery_sequence": null,
+      "events": [],
+      "liveness": {
+        "attached_age_ms": 56,
+        "consumer_generation": 2,
+        "evidence": null,
+        "inherited": true,
+        "last_callback_age_ms": 2,
+        "last_probe_ok_age_ms": null,
+        "session_probe": null,
+        "state": "active",
+        "subscription_age_ms": 57,
+        "subscription_generation": 1,
+        "tunnel_generation": null
+      },
+      "stats": {
+        "buffered_events": 0,
+        "buffered_image_bytes": 0,
+        "callbacks_received": 1,
+        "events_dropped": 0,
+        "events_parsed": 1,
+        "ignored_commands": 0,
+        "last_error": null,
+        "malformed_payloads": 0,
+        "rejected_callbacks": 0
+      }
+    }
+  },
+  "poll_off_mode": {
+    "id": "<request-id>",
+    "ok": true,
+    "protocol": 2,
+    "result": {
+      "delivery_sequence": 1,
+      "events": [
+        {
+          "channel_guid": null,
+          "channel_id": 1,
+          "char_confidences": [],
+          "confidence": null,
+          "declared_plate_char_count": null,
+          "direction": "unknown",
+          "edge_match": "unknown",
+          "edge_match_code": null,
+          "full_image_base64": null,
+          "full_image_format": null,
+          "full_image_size": null,
+          "is_partial": false,
+          "occurred_at": "2026-11-28T16:38:05.888831+00:00",
+          "plate": "FIX00001",
+          "plate_brightness": null,
+          "plate_color": "unknown",
+          "plate_color_code": null,
+          "plate_color_confidence": null,
+          "plate_image_base64": null,
+          "plate_image_format": null,
+          "plate_rect": null,
+          "plate_size": null,
+          "received_at": "2026-11-28T16:38:05.888831+00:00",
+          "source": "nvr",
+          "source_encryption_version": null,
+          "source_end_at": null,
+          "source_event_id": "rec-1795883885889000000",
+          "user_id": 100,
+          "vehicle_brand_code": null,
+          "vehicle_color": "unknown",
+          "vehicle_color_code": null,
+          "vehicle_type": "unknown",
+          "vehicle_type_code": null,
+          "warnings": []
+        }
+      ],
+      "stats": {
+        "buffered_events": 1,
+        "buffered_image_bytes": 0,
+        "callbacks_received": 1,
+        "events_dropped": 0,
+        "events_parsed": 1,
+        "ignored_commands": 0,
+        "last_error": null,
+        "malformed_payloads": 0,
+        "rejected_callbacks": 0
+      }
+    }
+  },
+  "poll_replay": {
+    "id": "<request-id>",
+    "ok": true,
+    "protocol": 2,
+    "result": {
+      "delivery_sequence": 1,
+      "events": [
+        {
+          "channel_guid": null,
+          "channel_id": 1,
+          "char_confidences": [],
+          "confidence": null,
+          "declared_plate_char_count": null,
+          "direction": "unknown",
+          "edge_match": "unknown",
+          "edge_match_code": null,
+          "full_image_base64": null,
+          "full_image_format": null,
+          "full_image_size": null,
+          "is_partial": false,
+          "occurred_at": "2026-11-28T16:38:05.702776+00:00",
+          "plate": "FIX00001",
+          "plate_brightness": null,
+          "plate_color": "unknown",
+          "plate_color_code": null,
+          "plate_color_confidence": null,
+          "plate_image_base64": null,
+          "plate_image_format": null,
+          "plate_rect": null,
+          "plate_size": null,
+          "received_at": "2026-11-28T16:38:05.702776+00:00",
+          "source": "nvr",
+          "source_encryption_version": null,
+          "source_end_at": null,
+          "source_event_id": "rec-1795883885702965000",
+          "user_id": 100,
+          "vehicle_brand_code": null,
+          "vehicle_color": "unknown",
+          "vehicle_color_code": null,
+          "vehicle_type": "unknown",
+          "vehicle_type_code": null,
+          "warnings": []
+        }
+      ],
+      "liveness": {
+        "attached_age_ms": 56,
+        "consumer_generation": 2,
+        "evidence": null,
+        "inherited": true,
+        "last_callback_age_ms": 1,
+        "last_probe_ok_age_ms": null,
+        "session_probe": null,
+        "state": "active",
+        "subscription_age_ms": 56,
+        "subscription_generation": 1,
+        "tunnel_generation": null
+      },
+      "stats": {
+        "buffered_events": 1,
+        "buffered_image_bytes": 0,
+        "callbacks_received": 1,
+        "events_dropped": 0,
+        "events_parsed": 1,
+        "ignored_commands": 0,
+        "last_error": null,
+        "malformed_payloads": 0,
+        "rejected_callbacks": 0
+      }
+    }
+  },
+  "poll_stale": {
+    "error": {
+      "kind": "stale_consumer",
+      "message": "plate stream belongs to a newer consumer"
+    },
+    "id": "<request-id>",
+    "ok": false,
+    "protocol": 2
+  },
+  "start": {
+    "id": "<request-id>",
+    "ok": true,
+    "protocol": 2,
+    "result": {
+      "delivery_mode": "acked",
+      "liveness": {
+        "attached_age_ms": 0,
+        "consumer_generation": 1,
+        "evidence": null,
+        "inherited": false,
+        "last_callback_age_ms": null,
+        "last_probe_ok_age_ms": null,
+        "session_probe": null,
+        "state": "fresh",
+        "subscription_age_ms": 0,
+        "subscription_generation": 1,
+        "tunnel_generation": null
+      },
+      "stats": {
+        "buffered_events": 0,
+        "buffered_image_bytes": 0,
+        "callbacks_received": 0,
+        "events_dropped": 0,
+        "events_parsed": 0,
+        "ignored_commands": 0,
+        "last_error": null,
+        "malformed_payloads": 0,
+        "rejected_callbacks": 0
+      },
+      "stream_id": "uniqueos:lpr:1",
+      "subscriptions": [
+        {
+          "channel_id": 1,
+          "source": "nvr"
+        }
+      ]
+    }
+  },
+  "start_off_mode": {
+    "id": "<request-id>",
+    "ok": true,
+    "protocol": 2,
+    "result": {
+      "delivery_mode": "acked",
+      "stats": {
+        "buffered_events": 0,
+        "buffered_image_bytes": 0,
+        "callbacks_received": 0,
+        "events_dropped": 0,
+        "events_parsed": 0,
+        "ignored_commands": 0,
+        "last_error": null,
+        "malformed_payloads": 0,
+        "rejected_callbacks": 0
+      },
+      "stream_id": "uniqueos:lpr:1",
+      "subscriptions": [
+        {
+          "channel_id": 1,
+          "source": "nvr"
+        }
+      ]
+    }
+  },
+  "start_reattach": {
+    "id": "<request-id>",
+    "ok": true,
+    "protocol": 2,
+    "result": {
+      "delivery_mode": "acked",
+      "liveness": {
+        "attached_age_ms": 0,
+        "consumer_generation": 2,
+        "evidence": null,
+        "inherited": true,
+        "last_callback_age_ms": null,
+        "last_probe_ok_age_ms": null,
+        "session_probe": null,
+        "state": "fresh",
+        "subscription_age_ms": 0,
+        "subscription_generation": 1,
+        "tunnel_generation": null
+      },
+      "stats": {
+        "buffered_events": 0,
+        "buffered_image_bytes": 0,
+        "callbacks_received": 0,
+        "events_dropped": 0,
+        "events_parsed": 0,
+        "ignored_commands": 0,
+        "last_error": null,
+        "malformed_payloads": 0,
+        "rejected_callbacks": 0
+      },
+      "stream_id": "uniqueos:lpr:1",
+      "subscriptions": [
+        {
+          "channel_id": 1,
+          "source": "nvr"
+        }
+      ]
+    }
+  },
+  "stop": {
+    "id": "<request-id>",
+    "ok": true,
+    "protocol": 2,
+    "result": {
+      "stopped": true
+    }
+  },
+  "stop_off_mode": {
+    "id": "<request-id>",
+    "ok": true,
+    "protocol": 2,
+    "result": {
+      "stopped": true
+    }
+  },
+  "stop_stale": {
+    "error": {
+      "kind": "stale_consumer",
+      "message": "plate stream belongs to a newer consumer"
+    },
+    "id": "<request-id>",
+    "ok": false,
+    "protocol": 2
+  }
+}

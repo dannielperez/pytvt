@@ -108,6 +108,9 @@ class RuntimeErrorKind(str, Enum):
     RUNTIME_ERROR = "runtime_error"
     INVALID_REQUEST = "invalid_request"
     PROTOCOL_MISMATCH = "protocol_mismatch"
+    #: A fenced plate-stream poll/ack/stop came from a consumer that a newer
+    #: attach of the same stream id superseded. Terminal for that handle.
+    STALE_CONSUMER = "stale_consumer"
 
 
 class RuntimeRemoteError(RuntimeClientError):
@@ -135,6 +138,24 @@ class RuntimeOperationTimeoutError(RuntimeRemoteError):
 
     def __init__(self, message: str) -> None:
         super().__init__(RuntimeErrorKind.OPERATION_TIMEOUT.value, message)
+
+
+#: The message pytvt-runtime releases before the distinct ``stale_consumer``
+#: kind used for the same rejection (``operation_error`` on the wire).
+_LEGACY_STALE_CONSUMER_MESSAGE = "plate stream belongs to a newer consumer"
+
+
+class RuntimeStaleConsumerError(RuntimeRemoteError):
+    """A newer consumer attached to this plate stream id; this handle lost ownership.
+
+    The runtime rejected the request without touching the subscription or its
+    retained delivery, which now belong to the newer consumer. The handle is
+    closed and must not be retried: re-subscribing would in turn supersede the
+    newer consumer.
+    """
+
+    def __init__(self, message: str) -> None:
+        super().__init__(RuntimeErrorKind.STALE_CONSUMER.value, message)
 
 
 @dataclass(frozen=True)
@@ -344,8 +365,96 @@ class RuntimePlatformAuthorityResult:
         }
 
 
+class RuntimePlateStreamState(str, Enum):
+    """``liveness.state`` reported by pytvt-runtime for one plate subscription.
+
+    ``UNKNOWN`` covers a runtime that reports nothing (liveness off, or a
+    release before liveness), a stream the runtime has no record of, and any
+    state a newer runtime adds (kept verbatim in ``reported_state``).
+    """
+
+    UNKNOWN = "unknown"
+    #: Subscribed, no callback yet, younger than the runtime's active window.
+    FRESH = "fresh"
+    #: A recorder callback arrived within the active window.
+    ACTIVE = "active"
+    #: No recent callback and no negative evidence. Silence is not failure.
+    QUIET = "quiet"
+    #: Positive evidence of loss (tunnel replaced, probe saw session lost) or a probe timeout.
+    SUSPECT = "suspect"
+    #: The runtime recycled the subscription; the consumer must re-subscribe.
+    RECOVERING = "recovering"
+    #: Evidence persists after the recovery budget was spent; slow retries only.
+    DEGRADED = "degraded"
+
+
+_MAX_LIVENESS_TEXT = 200
+
+
+@dataclass(frozen=True)
+class RuntimePlateLiveness:
+    """Evidence-based subscription liveness, as last reported by the runtime.
+
+    Every field is optional and parsed defensively: a missing, malformed or
+    unexpected value becomes ``None`` (or ``UNKNOWN``) and never raises, so a
+    liveness report can never fail a poll that delivered an event.
+    """
+
+    state: RuntimePlateStreamState = RuntimePlateStreamState.UNKNOWN
+    #: The raw ``state`` string when the runtime sent one (even an unknown one).
+    reported_state: str | None = None
+    evidence: str | None = None
+    subscription_generation: int | None = None
+    consumer_generation: int | None = None
+    inherited: bool | None = None
+    subscription_age_ms: int | None = None
+    attached_age_ms: int | None = None
+    last_callback_age_ms: int | None = None
+    session_probe: str | None = None
+    last_probe_ok_age_ms: int | None = None
+    tunnel_generation: str | None = None
+    subscription_lease_seconds: int | None = None
+    recoveries_last_hour: int | None = None
+    recovery_budget_remaining: int | None = None
+    next_recovery_in_ms: int | None = None
+    last_recovery_reason: str | None = None
+    degraded_reason: str | None = None
+    deferred_reason: str | None = None
+    recovery_deferred_since_ms: int | None = None
+
+    @property
+    def reported(self) -> bool:
+        """Whether the runtime sent a liveness report at all."""
+        return self.reported_state is not None
+
+    @property
+    def degraded(self) -> bool:
+        return self.state is RuntimePlateStreamState.DEGRADED
+
+    @property
+    def recovering(self) -> bool:
+        return self.state is RuntimePlateStreamState.RECOVERING
+
+
+UNKNOWN_PLATE_LIVENESS = RuntimePlateLiveness()
+
+
 class RuntimePlateEventStream:
-    """Typed proxy for one plate subscription owned by the persistent runtime."""
+    """Typed proxy for one plate subscription owned by the persistent runtime.
+
+    The runtime, not this proxy, owns the recorder subscription. Ending the
+    proxy is one of two explicit choices (``docs/runtime_plate_stream_ownership.md``):
+
+    * :meth:`detach` drops only this handle. The subscription keeps running
+      and buffers callbacks, and an unacknowledged delivery stays retained, for
+      the next ``subscribe_plate_events`` with the same stream id.
+    * :meth:`stop` destroys the subscription (unsubscribe and logout),
+      discarding anything still buffered or unacknowledged.
+
+    :meth:`close` (and the context manager) keeps its historical choice
+    between the two: stop when no acknowledged delivery is pending or
+    uncertain, otherwise detach.
+    """
 
     def __init__(
         self,
@@ -356,6 +465,8 @@ class RuntimePlateEventStream:
         subscriptions: tuple[PlateSubscriptionInfo, ...],
         stats: PlateStreamStats,
         acknowledged_delivery: bool,
+        liveness: RuntimePlateLiveness = UNKNOWN_PLATE_LIVENESS,
+        consumer_generation: int | None = None,
     ) -> None:
         self._client = client
         self._credentials = credentials
@@ -363,13 +474,47 @@ class RuntimePlateEventStream:
         self._subscriptions = subscriptions
         self._stats = stats
         self._acknowledged_delivery = acknowledged_delivery
+        self._liveness = liveness
+        self._consumer_generation = consumer_generation
         self._pending_sequence: int | None = None
         self._delivery_state_uncertain = False
         self._closed = False
+        self._detached = False
+        self._stopped = False
+        self._superseded = False
 
     @property
     def closed(self) -> bool:
         return self._closed
+
+    @property
+    def stream_id(self) -> str:
+        return self._stream_id
+
+    @property
+    def detached(self) -> bool:
+        """Whether this handle ended by detaching, leaving the subscription running."""
+        return self._detached
+
+    @property
+    def superseded(self) -> bool:
+        """Whether the runtime reported that a newer consumer owns this stream."""
+        return self._superseded
+
+    @property
+    def liveness(self) -> RuntimePlateLiveness:
+        """The runtime's last liveness report (``UNKNOWN`` when it sends none)."""
+        return self._liveness
+
+    @property
+    def consumer_generation(self) -> int | None:
+        """The ownership token sent on poll/ack/stop, or ``None`` when unfenced.
+
+        Minted by the runtime on each start or attach of this stream id. It is
+        set only when the caller opted in with ``consumer_fencing=True`` and
+        the runtime reported one (liveness ``observe`` or ``recover``).
+        """
+        return self._consumer_generation
 
     @property
     def subscriptions(self) -> tuple[PlateSubscriptionInfo, ...]:
@@ -400,12 +545,13 @@ class RuntimePlateEventStream:
     def stats(self) -> PlateStreamStats:
         return self._stats
 
-    def ack(self) -> None:
+    def ack(self, *, timeout_ms: int | None = None) -> None:
         """Acknowledge the current event after the consumer persists it.
 
         Acknowledgements are explicit rather than coupled to :meth:`get`, so a
         database failure or client disconnect leaves the runtime delivery
-        available for replay.
+        available for replay. ``timeout_ms`` (1000-60000) bounds the whole
+        exchange; ``None`` keeps the client's default deadline.
         """
         if self._closed:
             raise RuntimeError("plate-event stream is closed")
@@ -414,15 +560,17 @@ class RuntimePlateEventStream:
         sequence = self._pending_sequence
         if sequence is None:
             raise RuntimeError("plate-event stream has no delivery to acknowledge")
-        result = self._client.execute(
+        result = self._execute(
             {
                 "operation": "plateStreamAck",
                 "credentials": dict(self._credentials),
                 "streamId": self._stream_id,
                 "ackSequence": sequence,
-            }
+            },
+            total_timeout_ms=timeout_ms,
         )
         self._stats = _parse_plate_ack(result, expected_sequence=sequence)
+        self._liveness = _parse_plate_liveness(result)
         self._pending_sequence = None
         self._delivery_state_uncertain = False
 
@@ -439,7 +587,7 @@ class RuntimePlateEventStream:
             # Once the poll is sent, a disconnect or malformed response cannot
             # prove whether the runtime retained a delivery. Fail toward detach.
             self._delivery_state_uncertain = True
-        result = self._client.execute(
+        result = self._execute(
             {
                 "operation": "plateStreamPoll",
                 "credentials": dict(self._credentials),
@@ -454,6 +602,7 @@ class RuntimePlateEventStream:
             max_items=limit,
             acknowledged_delivery=self._acknowledged_delivery,
         )
+        self._liveness = _parse_plate_liveness(result)
         if self._acknowledged_delivery:
             if self._pending_sequence is not None and delivery_sequence != self._pending_sequence:
                 raise RuntimeClientError("runtime replaced an unacknowledged plate delivery")
@@ -461,12 +610,64 @@ class RuntimePlateEventStream:
             self._delivery_state_uncertain = delivery_sequence is not None
         return list(events)
 
-    def close(self, *, discard_unacked: bool = False) -> None:
+    def detach(self) -> None:
+        """Release this handle and leave the runtime subscription running.
+
+        Local only: nothing is sent. The recorder subscription, its buffered
+        callbacks and any unacknowledged delivery stay in the runtime for the
+        next ``subscribe_plate_events`` with the same stream id, which replays
+        the retained delivery first (and, with liveness on, mints a newer
+        consumer generation). A subscription nobody re-attaches to runs until
+        a stop, a runtime restart, or the runtime's optional orphan lease.
+        """
+        if self._closed:
+            return
+        self._closed = True
+        self._detached = True
+
+    def stop(self, *, timeout_ms: int | None = None) -> None:
+        """Destroy the runtime subscription (unsubscribe and logout).
+
+        Anything still buffered or unacknowledged is discarded; use
+        :meth:`detach` to keep it for the next owner. ``timeout_ms``
+        (1000-60000) bounds the whole exchange so shutdown fits a caller's
+        grace window; ``None`` keeps the client's default deadline.
+
+        On a fenced stream a superseded consumer's stop is rejected by the
+        runtime with :class:`RuntimeStaleConsumerError` and destroys nothing.
+        Any other failure leaves the handle open, because the stop is unproven.
+        """
+        if self._stopped:
+            return
+        if self._detached:
+            raise RuntimeError("plate-event stream was detached; re-subscribe to stop it")
+        if self._superseded:
+            raise RuntimeError("plate-event stream is owned by a newer consumer")
+        if timeout_ms is not None:
+            _request_timeout_seconds(timeout_ms, 0)
+        self._execute(
+            {
+                "operation": "plateStreamStop",
+                "credentials": dict(self._credentials),
+                "streamId": self._stream_id,
+            },
+            total_timeout_ms=timeout_ms,
+        )
+        self._closed = True
+        self._stopped = True
+
+    def close(self, *, discard_unacked: bool = False, timeout_ms: int | None = None) -> None:
         """Close the proxy, preserving an unacknowledged delivery by default.
 
-        An acknowledged stream with a pending event detaches locally so a
-        stable stream id can reattach and replay it. Callers must opt in to
-        ``discard_unacked=True`` when intentionally abandoning that evidence.
+        Backward compatible choice between :meth:`detach` and :meth:`stop`:
+
+        * an acknowledged stream whose delivery is pending, or uncertain
+          because a poll failed after it was sent, **detaches** (nothing is
+          sent), so a stable stream id can reattach and replay it;
+        * otherwise, or with ``discard_unacked=True``, it **stops**.
+
+        A superseded handle has nothing left to release, so a stale-consumer
+        rejection of the stop is swallowed here. ``timeout_ms`` bounds the stop.
         """
         if self._closed:
             return
@@ -475,15 +676,45 @@ class RuntimePlateEventStream:
             and (self._pending_sequence is not None or self._delivery_state_uncertain)
             and not discard_unacked
         ):
-            self._closed = True
+            self.detach()
             return
-        self._client.execute(
-            {
-                "operation": "plateStreamStop",
-                "credentials": dict(self._credentials),
-                "streamId": self._stream_id,
-            }
-        )
+        with suppress(RuntimeStaleConsumerError):
+            self.stop(timeout_ms=timeout_ms)
+
+    def _execute(
+        self,
+        job: dict[str, Any],
+        *,
+        timeout_ms: int | None = None,
+        total_timeout_ms: int | None = None,
+    ) -> Any:
+        """Send one stream operation, fenced when this handle holds a generation."""
+        if self._consumer_generation is not None:
+            job["consumerGeneration"] = self._consumer_generation
+        options: dict[str, Any] = {}
+        if timeout_ms is not None:
+            options["timeout_ms"] = timeout_ms
+        if total_timeout_ms is not None:
+            options["total_timeout_ms"] = total_timeout_ms
+        try:
+            return self._client.execute(job, **options)
+        except RuntimeStaleConsumerError:
+            self._mark_superseded()
+            raise
+        except RuntimeRemoteError as exc:
+            # Runtimes before the distinct kind sent the same rejection as a
+            # generic operation error. Only a fenced request can receive it.
+            if (
+                self._consumer_generation is not None
+                and exc.kind == RuntimeErrorKind.OPERATION_ERROR
+                and str(exc) == _LEGACY_STALE_CONSUMER_MESSAGE
+            ):
+                self._mark_superseded()
+                raise RuntimeStaleConsumerError(str(exc)) from exc
+            raise
+
+    def _mark_superseded(self) -> None:
+        self._superseded = True
         self._closed = True
 
     def __enter__(self) -> RuntimePlateEventStream:
@@ -1056,14 +1287,26 @@ class SyncRuntimeClient:
         max_buffer_bytes: int = 64 * 1024 * 1024,
         stream_id: str | None = None,
         acknowledged_delivery: bool = False,
+        consumer_fencing: bool = False,
     ) -> RuntimePlateEventStream:
-        """Open one bounded plate stream in the persistent native runtime."""
+        """Open (or re-attach to) one bounded plate stream in the persistent runtime.
+
+        ``consumer_fencing=True`` adopts the consumer generation the runtime
+        mints on this start and sends it on every poll, ack and stop, so once a
+        newer consumer attaches to the same stream id this handle's requests
+        fail with :class:`RuntimeStaleConsumerError` instead of acting on the
+        newer consumer's subscription. A runtime that reports no generation
+        (liveness off, or an older release) leaves the stream unfenced, exactly
+        as with the default ``False``.
+        """
         credentials = _device_credentials(host, port, username, password)
         normalized_channels = _plate_channels(channels)
         if source not in (PlateSource.NVR, PlateSource.IPC):
             raise ValueError("plate stream source is invalid")
         if not isinstance(acknowledged_delivery, bool):
             raise ValueError("acknowledged_delivery must be a boolean")
+        if not isinstance(consumer_fencing, bool):
+            raise ValueError("consumer_fencing must be a boolean")
         _validate_plate_bounds(
             max_events=max_events,
             max_payload_bytes=max_payload_bytes,
@@ -1111,6 +1354,7 @@ class SyncRuntimeClient:
                     }
                 )
             raise
+        liveness = _parse_plate_liveness(result)
         return RuntimePlateEventStream(
             client=self,
             credentials=credentials,
@@ -1118,6 +1362,8 @@ class SyncRuntimeClient:
             subscriptions=subscriptions,
             stats=stats,
             acknowledged_delivery=acknowledged_delivery,
+            liveness=liveness,
+            consumer_generation=liveness.consumer_generation if consumer_fencing else None,
         )
 
     def _request(
@@ -1365,6 +1611,62 @@ def _parse_plate_ack(result: Any, *, expected_sequence: int) -> PlateStreamStats
         return _parse_plate_stats(result["stats"])
     except (KeyError, TypeError, ValueError):
         raise RuntimeClientError("runtime returned an invalid plate stream response") from None
+
+
+_LIVENESS_INT_FIELDS = (
+    "subscription_generation",
+    "consumer_generation",
+    "subscription_age_ms",
+    "attached_age_ms",
+    "last_callback_age_ms",
+    "last_probe_ok_age_ms",
+    "subscription_lease_seconds",
+    "recoveries_last_hour",
+    "recovery_budget_remaining",
+    "next_recovery_in_ms",
+    "recovery_deferred_since_ms",
+)
+_LIVENESS_TEXT_FIELDS = (
+    "evidence",
+    "session_probe",
+    "tunnel_generation",
+    "last_recovery_reason",
+    "degraded_reason",
+    "deferred_reason",
+)
+
+
+def _parse_plate_liveness(result: Any) -> RuntimePlateLiveness:
+    """Parse ``result["liveness"]`` leniently; never raise.
+
+    Liveness is advisory: a runtime with liveness off (or older than it) omits
+    the key, and a malformed field must never fail a poll that carried an event.
+    """
+    raw = result.get("liveness") if isinstance(result, dict) else None
+    if not isinstance(raw, dict):
+        return UNKNOWN_PLATE_LIVENESS
+    reported = raw.get("state")
+    if not isinstance(reported, str) or not reported or len(reported) > _MAX_LIVENESS_TEXT:
+        return UNKNOWN_PLATE_LIVENESS
+    try:
+        state = RuntimePlateStreamState(reported)
+    except ValueError:
+        state = RuntimePlateStreamState.UNKNOWN
+    values: dict[str, Any] = {}
+    for name in _LIVENESS_INT_FIELDS:
+        value = raw.get(name)
+        valid = isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= MAX_RUNTIME_DELIVERY_SEQUENCE
+        values[name] = value if valid else None
+    for name in _LIVENESS_TEXT_FIELDS:
+        value = raw.get(name)
+        values[name] = value if isinstance(value, str) and len(value) <= _MAX_LIVENESS_TEXT else None
+    inherited = raw.get("inherited")
+    return RuntimePlateLiveness(
+        state=state,
+        reported_state=reported,
+        inherited=inherited if isinstance(inherited, bool) else None,
+        **values,
+    )
 
 
 def _parse_plate_subscription(raw: Any) -> PlateSubscriptionInfo:
@@ -1766,6 +2068,8 @@ def _parse_response(response_bytes: bytes, request_id: str) -> Any:
     retry_after = response.get("retry_after_seconds")
     if kind == "operation_timeout":
         raise RuntimeOperationTimeoutError(message)
+    if kind == RuntimeErrorKind.STALE_CONSUMER:
+        raise RuntimeStaleConsumerError(message)
     raise RuntimeRemoteError(
         kind,
         message,
