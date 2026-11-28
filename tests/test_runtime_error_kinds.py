@@ -28,6 +28,8 @@ WIRE_KINDS = {
     "runtime_error",
     "invalid_request",
     "protocol_mismatch",
+    # A fenced plate-stream request from a superseded consumer.
+    "stale_consumer",
 }
 
 

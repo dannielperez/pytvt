@@ -413,3 +413,11 @@ def test_recorded_fixture_is_the_runtime_contract() -> None:
     assert FIXTURE["stop_stale"]["error"]["kind"] == "stale_consumer"
     assert "liveness" not in FIXTURE["start_off_mode"]["result"]
     assert FIXTURE["_generations"] == {"new": 2, "old": 1, "sequence": 1}
+
+
+def test_lifecycle_types_are_public() -> None:
+    import pytvt
+
+    for name in ("RuntimePlateLiveness", "RuntimePlateStreamState", "RuntimeStaleConsumerError"):
+        assert name in pytvt.__all__
+        assert getattr(pytvt, name) is globals()[name]
