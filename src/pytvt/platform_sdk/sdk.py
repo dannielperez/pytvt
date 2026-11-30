@@ -964,6 +964,9 @@ def _coerce_status(value: Any) -> str:
 def _structure_to_dict(struct: ct.Structure) -> dict[str, Any]:
     payload: dict[str, Any] = {}
     for field_name, _field_type in getattr(struct, "_fields_", []):
+        if field_name.startswith("_"):
+            # Private padding/reserve fields are not device data.
+            continue
         try:
             field_value = getattr(struct, field_name)
         except Exception:
