@@ -8,6 +8,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- **`NET_SDK_DEVICEINFO` was 12 bytes smaller than NetSDK 1.3.2 writes (memory safety).**
+  The 1.3.2 (20251023) header declares `localVideoInputNum`/`netVideoInputNum` as `unsigned int`,
+  so the native struct is 440 (0x1B8) bytes, and `libdvrnetsdk.so` memsets/copies 0x1B8 bytes into
+  `lpDeviceInfo` on `NET_SDK_Login`, `NET_SDK_LoginEx` and `NET_SDK_GetDeviceInfo`. The ctypes
+  struct was 428 bytes, so every call overran the Python heap block. A trailing
+  `_native_tail_reserve` (12 bytes) now brings `sizeof` to 440. Field decoding is unchanged;
+  `platform_sdk` `_structure_to_dict` skips `_`-prefixed padding fields.
 - **`NvrClient.set_alarm_server` reset the schedule to "none" (CAPTURED live, 2026-10-12).**
   `queryAlarmServerParam` reports the schedule as a GUID, but `editAlarmServerParam` takes the
   schedule **name**, as the shipped web client does (`app/AlarmCfg/alarmServer.js`). A GUID written

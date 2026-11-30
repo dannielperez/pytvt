@@ -231,6 +231,16 @@ class NET_SDK_DEVICEINFO(ct.Structure):
         ("szSN", ct.c_char * 32),
         ("deviceProduct", ct.c_char * 28),
         ("dwProductType", ct.c_uint),
+        # Memory-safety reserve, not device data. TVT NetSDK 1.3.2 (build
+        # 20251023) declares localVideoInputNum/netVideoInputNum as unsigned
+        # int (DVR_NET_SDK.h:677-723), so its sizeof(NET_SDK_DEVICEINFO) is
+        # 440 (0x1B8). The shipped libdvrnetsdk.so zero-fills lpDeviceInfo
+        # with 0x1B8 bytes in NET_SDK_Login and copies 0x1B8 bytes in every
+        # GetDeviceInfo implementation; the 428-byte layout above was overrun
+        # by 12 bytes, corrupting the adjacent heap block. The field layout
+        # above is unchanged; decoding against the 1.3.2 offsets is a
+        # separate follow-up.
+        ("_native_tail_reserve", ct.c_ubyte * 12),
     ]
 
     @property
